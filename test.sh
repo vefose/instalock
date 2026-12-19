@@ -140,6 +140,22 @@ else
   echo "  FAIL  slow vertical drag left stories rail covered (top='$SVTOP')"; fail=$((fail+1))
 fi
 
+echo "[1c] Instagram logo tap keeps cover + pill intact, dismisses menu, blocks scroll"
+a shell input tap 540 168; sleep 0.25
+expect_cover yes "cover stays up immediately after tapping Instagram logo"
+expect_pill yes "pill stays up immediately after tapping Instagram logo"
+expect_audio yes "audio focus stays held after tapping Instagram logo"
+sleep 0.7
+POP=$(a shell dumpsys window windows | grep -c 'PopupWindow' || true)
+check "logo dropdown dismissed" "0" "$POP"
+a shell input swipe 540 550 540 120 120; sleep 1.2
+LTOP=$(cover_top)
+if [ -n "$LTOP" ] && [ "$LTOP" -gt 400 ]; then
+  echo "  PASS  stories rail visible and scroll blocked after logo tap (top=$LTOP)"; pass=$((pass+1))
+else
+  echo "  FAIL  logo tap broke Home cover (top='$LTOP')"; fail=$((fail+1))
+fi
+
 echo "[2] Messages tab via custom pill"
 a shell input tap $OUR_DM $OUR_Y; sleep 2
 expect_cover no "cover hidden in Messages"

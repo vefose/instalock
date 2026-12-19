@@ -5,6 +5,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 enum class Surface {
     REELS_TAB,
     HOME_FEED,
+    ALT_FEED,
     EXPLORE,
     SEARCH,
     REEL_VIEWER,
@@ -68,6 +69,7 @@ object Classifier {
 
             if (root.isSelectedId(Ig.SEARCH_TAB)) return Surface.EXPLORE
             if (root.isSelectedId(Ig.CLIPS_TAB)) return Surface.REELS_TAB
+            if (root.isSelectedId(Ig.FEED_TAB)) return Surface.HOME_FEED
             return Surface.UNKNOWN
         }
 
@@ -87,7 +89,20 @@ object Classifier {
             return Surface.PROFILE
         }
 
+        if (root.isAlternateFeed()) return Surface.ALT_FEED
+
         return root.classifyFullScreenWalk()
+    }
+
+    private fun AccessibilityNodeInfo.isAlternateFeed(): Boolean {
+        if (hasVisible(Ig.PROFILE_FRAGMENT) || hasVisible(Ig.PROFILE_HEADER)) return false
+        if (!hasVisible(Ig.ACTION_BAR_BACK)) return false
+        val hasFeedShell = hasVisible(Ig.FEED_REFRESH) || hasVisible(Ig.LISTVIEW_PARENT)
+        if (!hasFeedShell) return false
+        val title = byId(Ig.ACTION_BAR_TITLE)
+            .firstOrNull { it.isVisibleToUser }
+            ?.let { (it.text ?: it.contentDescription)?.toString()?.trim()?.lowercase() }
+        return title != null && title in Ig.ALT_FEED_TITLES
     }
 
     private fun AccessibilityNodeInfo.isActiveSearchScreen(): Boolean {

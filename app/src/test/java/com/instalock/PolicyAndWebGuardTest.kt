@@ -148,6 +148,15 @@ class PolicyAndWebGuardTest {
     }
 
     @Test
+    fun alternateFeedBouncesWhenHomeBlocked() {
+        val policy = Policy(FakeConfig(blockHomeFeed = true)) { 1_000L }
+        policy.onSurfaceChanged(Surface.ALT_FEED)
+        val action = policy.decideWithSignals(Surface.ALT_FEED, { "" }, { "" }) { null }
+        assertTrue(action is Action.Bounce)
+        assertEquals(BounceTarget.BACK, (action as Action.Bounce).target)
+    }
+
+    @Test
     fun webGuardFiltersInstagramRoutes() {
         assertNotNull(WebGuard.classifyBlockedUrl("https://www.instagram.com/"))
         assertNotNull(WebGuard.classifyBlockedUrl("instagram.com"))

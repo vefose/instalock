@@ -188,6 +188,10 @@ class Policy(
             if (config.blockHomeFeed) coverRect(true)?.let { Action.Cover(it) } ?: Action.Release
             else Action.Release
 
+        Surface.ALT_FEED ->
+            if (config.blockHomeFeed) Action.Bounce("alternate feed", BounceTarget.BACK)
+            else Action.Release
+
         Surface.EXPLORE ->
             if (config.blockExplore) coverRect(false)?.let { Action.Cover(it) } ?: Action.Release
             else Action.Release
@@ -206,7 +210,9 @@ class Policy(
         if (underlyingSurface == Surface.REELS_TAB && config.blockReelsTab) {
             return Action.Bounce("comments on Reels tab", BounceTarget.BACK)
         }
-        if (underlyingSurface == Surface.HOME_FEED && config.blockHomeFeed) {
+        if ((underlyingSurface == Surface.HOME_FEED || underlyingSurface == Surface.ALT_FEED) &&
+            config.blockHomeFeed
+        ) {
             return Action.Bounce("comments on home feed", BounceTarget.BACK)
         }
         if (underlyingSurface == Surface.EXPLORE && config.blockExplore) {

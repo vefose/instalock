@@ -23,7 +23,28 @@ object Ig {
     const val FEED_LIST = "$PKG:id/sticky_header_list"
     const val FEED_REFRESH = "$PKG:id/refreshable_container"
     const val FEED_CONTAINER = "$PKG:id/layout_container_main"
+    const val LISTVIEW_PARENT = "$PKG:id/layout_listview_parent_container"
     const val REELS_TRAY = "$PKG:id/reels_tray_container"
+    const val ACTION_BAR_TITLE = "$PKG:id/action_bar_title"
+    const val CONTEXT_MENU = "$PKG:id/context_menu"
+    const val CONTEXT_MENU_LIST = "$PKG:id/context_menu_options_list"
+    const val TITLE_LOGO = "$PKG:id/title_logo"
+    const val TITLE_LOGO_CHEVRON = "$PKG:id/title_logo_chevron_container"
+
+    val ALT_FEED_TITLES = setOf(
+        "following",
+        "favorites",
+        "favourites",
+        "siguiendo",
+        "favoritos",
+        "abonnements",
+        "favoris",
+        "gefolgt",
+        "favoriten",
+        "seguiti",
+        "preferiti",
+        "seguindo",
+    )
 
     // Explore and Search
     const val EXPLORE_ACTION_BAR = "$PKG:id/explore_action_bar"

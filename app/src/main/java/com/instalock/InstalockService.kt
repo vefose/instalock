@@ -159,7 +159,7 @@ class InstalockService : AccessibilityService() {
                                 (srcId == "android:id/list" && e.fromIndex > 0)
                         )
                         if (isVerticalDown) {
-                            rootInActiveWindow?.let { snapHomeToTop(it) }
+                            findInstagramRoot(rootInActiveWindow)?.let { snapHomeToTop(it) }
                             runEvaluate()
                         } else {
                             scheduleEvaluate()
@@ -249,6 +249,8 @@ class InstalockService : AccessibilityService() {
                 id == Ig.FEED_TAB ||
                 id == Ig.SEARCH_TAB ||
                 id == Ig.CLIPS_TAB ||
+                id == Ig.TITLE_LOGO ||
+                id == Ig.TITLE_LOGO_CHEVRON ||
                 id == Ig.SEARCH_EDIT_TEXT ||
                 id == Ig.EXPLORE_ACTION_BAR_CONTAINER
             ) {
@@ -317,6 +319,13 @@ class InstalockService : AccessibilityService() {
                 if (prefs.muteBlocked) audio.setBlocked(true)
                 runEvaluate()
                 scheduleFollowUps()
+            }
+
+            Ig.TITLE_LOGO, Ig.TITLE_LOGO_CHEVRON -> {
+                runEvaluate()
+                main.postDelayed({ runEvaluate() }, 40L)
+                main.postDelayed({ runEvaluate() }, 120L)
+                main.postDelayed({ runEvaluate() }, 260L)
             }
 
             else -> {
@@ -415,7 +424,8 @@ class InstalockService : AccessibilityService() {
         if (igRoot != null) {
             webBlocked = false
             leftInstagram = false
-            evaluateInstagram(igRoot)
+            val popupRoot = active?.takeIf { it != igRoot && activePkg == Ig.PKG }
+            evaluateInstagram(igRoot, popupRoot)
             return
         }
 
@@ -460,18 +470,25 @@ class InstalockService : AccessibilityService() {
     }
 
     private fun findInstagramRoot(active: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+        val screenH = prefs.screenRect?.height() ?: 2000
+
+        var activeIgFallback: AccessibilityNodeInfo? = null
         if (active != null && active.packageName?.toString() == Ig.PKG) {
-            return active
+            active.getBoundsInScreen(reusableBounds)
+            val isSmallPopup = reusableBounds.height() < (screenH * 0.65f).toInt() &&
+                !active.hasAnyVisible(Ig.COMMENT_SHEET_FAST_IDS)
+            if (!isSmallPopup) return active
+            activeIgFallback = active
         }
 
         val allWindows = try {
             windows
         } catch (_: Throwable) {
             null
-        } ?: return null
+        } ?: return activeIgFallback
 
-        val screenH = prefs.screenRect?.height() ?: 2000
         var igCandidate: AccessibilityNodeInfo? = null
+        var bestArea = 0L
 
         for (w in allWindows) {
             if (w.type == AccessibilityWindowInfo.TYPE_SYSTEM) {
@@ -488,15 +505,22 @@ class InstalockService : AccessibilityService() {
             if (root.packageName?.toString() == Ig.PKG) {
                 w.getBoundsInScreen(reusableBounds)
                 if (reusableBounds.width() > 100 && reusableBounds.height() > 100) {
-                    igCandidate = root
+                    val area = reusableBounds.width().toLong() * reusableBounds.height().toLong()
+                    if (area >= bestArea) {
+                        bestArea = area
+                        igCandidate = root
+                    }
                 }
             }
         }
 
-        return igCandidate
+        return igCandidate ?: activeIgFallback
     }
 
-    private fun evaluateInstagram(root: AccessibilityNodeInfo) {
+    private fun evaluateInstagram(
+        root: AccessibilityNodeInfo,
+        popupRoot: AccessibilityNodeInfo? = null,
+    ) {
         igForeground = true
         startWatchdog()
 
@@ -514,6 +538,14 @@ class InstalockService : AccessibilityService() {
         val action = policy.decide(surface, root)
 
         if (surface != Surface.UNKNOWN) sawKnownSurface = true
+
+        // Dismiss the Home logo dropdown (Following / Favorites) before it can open a sub-feed.
+        if (surface == Surface.HOME_FEED &&
+            popupRoot != null &&
+            (popupRoot.hasVisible(Ig.CONTEXT_MENU_LIST) || popupRoot.hasVisible(Ig.CONTEXT_MENU))
+        ) {
+            bounceRaw("home feed menu")
+        }
 
         // Keep Home pinned at top so vertical swipes never scroll the stories rail away.
         val homeScrolledDown = surface == Surface.HOME_FEED && isHomeScrolledDown(root)
@@ -651,10 +683,10 @@ class InstalockService : AccessibilityService() {
         val now = SystemClock.uptimeMillis()
         if (now - lastHomeSnapAt < HOME_SNAP_COOLDOWN_MS) return
         lastHomeSnapAt = now
-        val ok = clickNodeById(root, Ig.FEED_TAB) ||
-            scrollNodeBackward(root, Ig.FEED_LIST) ||
-            scrollNodeBackward(root, "android:id/list")
-        Log.i(TAG, "snapped home feed to top ok=$ok")
+        val scrolled = scrollNodeBackward(root, "android:id/list") ||
+            scrollNodeBackward(root, Ig.FEED_LIST)
+        val clicked = clickNodeById(root, Ig.FEED_TAB)
+        Log.i(TAG, "snapped home feed to top scroll=$scrolled tab=$clicked")
         main.postDelayed({ runEvaluate() }, 150L)
         main.postDelayed({ runEvaluate() }, 350L)
         main.postDelayed({ runEvaluate() }, 600L)
@@ -662,8 +694,8 @@ class InstalockService : AccessibilityService() {
 
     private fun scrollNodeBackward(root: AccessibilityNodeInfo, id: String): Boolean {
         val nodes = runCatching { root.findAccessibilityNodeInfosByViewId(id) }.getOrNull().orEmpty()
-        for (n in nodes) {
-            if (!n.isVisibleToUser) continue
+        val ordered = nodes.sortedByDescending { it.isVisibleToUser }
+        for (n in ordered) {
             if (n.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)) return true
         }
         return false
