@@ -17,6 +17,7 @@ import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import kotlin.math.abs
 
 class InstalockService : AccessibilityService() {
 
@@ -31,6 +32,7 @@ class InstalockService : AccessibilityService() {
     private val main = Handler(Looper.getMainLooper())
     private val reusableBounds = Rect()
     private var lastBounceAt = 0L
+    private var lastHomeSnapAt = 0L
     private var lastCoverAt = 0L
     private var evaluateQueued = false
     private var lastShape = ""
@@ -150,7 +152,19 @@ class InstalockService : AccessibilityService() {
             when (e.eventType) {
                 AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
                     val srcId = runCatching { e.source?.viewIdResourceName }.getOrNull()
-                    if (currentSurface == Surface.REEL_VIEWER) {
+                    if (currentSurface == Surface.HOME_FEED) {
+                        val isTray = srcId?.contains("reels_tray") == true
+                        val isVerticalDown = !isTray && (
+                            (e.scrollDeltaY > 0 && abs(e.scrollDeltaY) > abs(e.scrollDeltaX)) ||
+                                (srcId == "android:id/list" && e.fromIndex > 0)
+                        )
+                        if (isVerticalDown) {
+                            rootInActiveWindow?.let { snapHomeToTop(it) }
+                            runEvaluate()
+                        } else {
+                            scheduleEvaluate()
+                        }
+                    } else if (currentSurface == Surface.REEL_VIEWER) {
                         val activeRoot = rootInActiveWindow
                         val inCommentsNow = activeRoot != null &&
                             activeRoot.hasAnyVisible(Ig.COMMENT_SHEET_FAST_IDS)
@@ -501,6 +515,12 @@ class InstalockService : AccessibilityService() {
 
         if (surface != Surface.UNKNOWN) sawKnownSurface = true
 
+        // Keep Home pinned at top so vertical swipes never scroll the stories rail away.
+        val homeScrolledDown = surface == Surface.HOME_FEED && isHomeScrolledDown(root)
+        if (homeScrolledDown) {
+            snapHomeToTop(root)
+        }
+
         if (surface == Surface.EXPLORE &&
             SystemClock.uptimeMillis() < pendingOpenSearchUntil
         ) {
@@ -558,11 +578,15 @@ class InstalockService : AccessibilityService() {
                     )
                     overlay.showPill(pillRect, navTab)
                     if (flushCover.height() > 0) overlay.showCover(flushCover) else overlay.hideCover()
-                    if (surface == Surface.HOME_FEED) prefs.lastCoverRect = flushCover
+                    if (surface == Surface.HOME_FEED && !homeScrolledDown) {
+                        prefs.lastCoverRect = flushCover
+                    }
                 } else {
                     overlay.hidePill()
                     overlay.showCover(action.rect)
-                    if (surface == Surface.HOME_FEED) prefs.lastCoverRect = action.rect
+                    if (surface == Surface.HOME_FEED && !homeScrolledDown) {
+                        prefs.lastCoverRect = action.rect
+                    }
                 }
                 lastCoverAt = SystemClock.uptimeMillis()
                 startWatchdog()
@@ -606,6 +630,43 @@ class InstalockService : AccessibilityService() {
         val top = minOf(tabBounds.top, minTop)
         prefs.lastTabBarTop = top
         return Rect(winBounds.left, top, winBounds.right, winBounds.bottom)
+    }
+
+    private fun isHomeScrolledDown(root: AccessibilityNodeInfo): Boolean {
+        val tray = root.boundsOfAny(Ig.REELS_TRAY) ?: return true
+        val actBar = root.boundsOfAny(Ig.ACTION_BAR)
+        val feedBar = root.boundsOfAny(Ig.FEED_ACTION_BAR)
+        val slack = dp(8)
+        if (actBar != null) {
+            if (tray.top < actBar.bottom - slack) return true
+            if (feedBar != null && feedBar.bottom < actBar.bottom - slack) return true
+            return false
+        }
+        if (feedBar != null && feedBar.height() < dp(40)) return true
+        val barBottom = feedBar?.bottom ?: dp(84)
+        return tray.top < barBottom - slack
+    }
+
+    private fun snapHomeToTop(root: AccessibilityNodeInfo) {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastHomeSnapAt < HOME_SNAP_COOLDOWN_MS) return
+        lastHomeSnapAt = now
+        val ok = clickNodeById(root, Ig.FEED_TAB) ||
+            scrollNodeBackward(root, Ig.FEED_LIST) ||
+            scrollNodeBackward(root, "android:id/list")
+        Log.i(TAG, "snapped home feed to top ok=$ok")
+        main.postDelayed({ runEvaluate() }, 150L)
+        main.postDelayed({ runEvaluate() }, 350L)
+        main.postDelayed({ runEvaluate() }, 600L)
+    }
+
+    private fun scrollNodeBackward(root: AccessibilityNodeInfo, id: String): Boolean {
+        val nodes = runCatching { root.findAccessibilityNodeInfosByViewId(id) }.getOrNull().orEmpty()
+        for (n in nodes) {
+            if (!n.isVisibleToUser) continue
+            if (n.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)) return true
+        }
+        return false
     }
 
     private fun openSearchInput(root: AccessibilityNodeInfo): Boolean =
@@ -709,6 +770,7 @@ class InstalockService : AccessibilityService() {
 
         const val DEBOUNCE_MS = 25L
         const val BOUNCE_COOLDOWN_MS = 650L
+        const val HOME_SNAP_COOLDOWN_MS = 250L
         const val WATCHDOG_MS = 200L
         const val WATCHDOG_LINGER_MS = 3_000L
         const val HEARTBEAT_MS = 350L

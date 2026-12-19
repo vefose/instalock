@@ -116,6 +116,30 @@ fi
 expect_audio yes "audio focus held on home feed"
 expect_muted yes "STREAM_MUSIC muted on home feed"
 
+echo "[1b] vertical scroll on Home snaps back to top; horizontal stories scroll stays open"
+a shell input swipe 900 420 200 420 250; sleep 0.8
+a shell input swipe 200 420 900 420 250; sleep 0.8
+HTOP=$(cover_top)
+if [ -n "$HTOP" ] && [ "$HTOP" -gt 400 ]; then
+  echo "  PASS  horizontal stories swipe keeps stories rail visible (top=$HTOP)"; pass=$((pass+1))
+else
+  echo "  FAIL  horizontal swipe broke stories rail (top='$HTOP')"; fail=$((fail+1))
+fi
+a shell input swipe 540 550 540 120 120; sleep 1.5
+VTOP=$(cover_top)
+if [ -n "$VTOP" ] && [ "$VTOP" -gt 400 ]; then
+  echo "  PASS  fast vertical swipe on Home snapped back to top (top=$VTOP)"; pass=$((pass+1))
+else
+  echo "  FAIL  fast vertical swipe left stories rail covered (top='$VTOP')"; fail=$((fail+1))
+fi
+a shell input swipe 540 550 540 120 600; sleep 1.5
+SVTOP=$(cover_top)
+if [ -n "$SVTOP" ] && [ "$SVTOP" -gt 400 ]; then
+  echo "  PASS  slow vertical drag on Home snapped back to top (top=$SVTOP)"; pass=$((pass+1))
+else
+  echo "  FAIL  slow vertical drag left stories rail covered (top='$SVTOP')"; fail=$((fail+1))
+fi
+
 echo "[2] Messages tab via custom pill"
 a shell input tap $OUR_DM $OUR_Y; sleep 2
 expect_cover no "cover hidden in Messages"
