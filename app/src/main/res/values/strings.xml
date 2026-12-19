@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Instalock</string>
+    <string name="service_label">Instalock</string>
+    <string name="service_description">Blocks Reels, the home feed, Explore, and instagram.com feeds in mobile browsers while keeping messages, stories, search, profiles, and shared DM reels usable. Runs locally with no internet access.</string>
+    <string name="admin_description">Protects Instalock from accidental removal.</string>
+</resources>
